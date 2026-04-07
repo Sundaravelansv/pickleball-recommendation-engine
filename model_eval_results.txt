@@ -1,0 +1,50 @@
+C:\Users\prave\AppData\Local\Programs\Python\Python310\lib\site-packages\sklearn\utils\validation.py:2749: UserWarning: X does not have valid feature names, but RandomForestClassifier was fitted with feature names
+  warnings.warn(
+C:\Users\prave\AppData\Local\Programs\Python\Python310\lib\site-packages\sklearn\utils\validation.py:2749: UserWarning: X does not have valid feature names, but RandomForestClassifier was fitted with feature names
+  warnings.warn(
+============================================================
+  PADDLE IMPACT PRO - ML MODEL EVALUATION REPORT
+============================================================
+
+[1] RECOMMENDATION ENGINE MODEL
+    File: core/recommendation_model.pkl
+    Purpose: Classifies player stats into action labels
+
+    Accuracy: 67.3%
+    Classes: 5
+    Estimators: 200
+    Features: sweet_pct, surround_pct, edge_pct, accuracy, consistency, bat_weight
+
+    Classification Report:
+                              precision    recall  f1-score   support
+
+           Center Zone Focus       0.92      0.47      0.62       103
+      Swing Alignment (Edge)       0.99      0.96      0.97       101
+Hit Dispersion (Consistency)       0.96      0.43      0.59        54
+Grip Correction (Low Center)       0.67      0.33      0.44        12
+                  Great Form       0.25      1.00      0.40        30
+
+                    accuracy                           0.67       300
+                   macro avg       0.76      0.64      0.61       300
+                weighted avg       0.87      0.67      0.70       300
+
+
+[2] HIT VALIDATION MODEL
+    File: core/hit_validation_model.pkl
+    Purpose: Classifies each detected mark as valid hit or noise
+
+    Accuracy: 98.8%
+    Estimators: 50
+    Features: area, circularity, intensity_diff
+
+    Classification Report:
+              precision    recall  f1-score   support
+
+ Invalid Hit       0.98      0.98      0.98       315
+   Valid Hit       0.99      0.99      0.99       685
+
+    accuracy                           0.99      1000
+   macro avg       0.99      0.99      0.99      1000
+weighted avg       0.99      0.99      0.99      1000
+
+============================================================
