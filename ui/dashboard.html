@@ -355,7 +355,6 @@
             body {
                 flex-direction: column;
             }
-
             aside {
                 width: 100%;
                 border-right: none;
@@ -363,73 +362,60 @@
                 padding: 20px;
                 gap: 15px;
             }
-
             main {
                 padding: 20px;
             }
-
             .report-layout {
                 grid-template-columns: 1fr;
                 gap: 20px;
             }
-
             .stats-grid {
                 grid-template-columns: repeat(2, 1fr);
             }
-
             .camera-container {
                 max-width: 100%;
                 aspect-ratio: auto;
                 height: 60vh;
             }
-
-            #page-select>div {
+            #page-select > div {
                 flex-direction: column;
             }
-
-            #page-select>div>div {
+            #page-select > div > div {
                 width: 100%;
                 flex: none !important;
             }
-
             #paddle-canvas {
                 max-height: 50vh;
             }
-
             .chart-container {
                 height: 250px;
             }
-
             h1 {
                 font-size: 24px;
             }
         }
-
+        
         @media (max-width: 480px) {
             .stats-grid {
                 grid-template-columns: 1fr;
             }
-
             .camera-controls {
                 flex-wrap: wrap;
                 align-items: center;
                 gap: 10px;
             }
-
             .btn-capture {
                 width: 60px;
                 height: 60px;
                 order: -1;
                 margin-bottom: 10px;
             }
-
             .nav-btn {
                 padding: 10px;
             }
-
             .report-layout {
-                display: flex;
-                flex-direction: column;
+               display: flex;
+               flex-direction: column;
             }
         }
     </style>
@@ -583,13 +569,9 @@
         <div id="page-report" class="page">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
                 <h1 id="report-title">📊 Analysis Report</h1>
-                <div
-                    style="display: flex; gap: 5px; background: rgba(255,255,255,0.05); padding: 5px; border-radius: 8px;">
-                    <button type="button" id="tab-btn-basic" onclick="switchReportTab('basic')"
-                        style="padding: 8px 16px; font-size: 14px; border-radius: 6px;">Basic Report</button>
-                    <button type="button" id="tab-btn-advanced" onclick="switchReportTab('advanced')"
-                        style="padding: 8px 16px; font-size: 14px; border-radius: 6px; background: transparent; color: rgba(255,255,255,0.6);">Advanced
-                        Report</button>
+                <div style="display: flex; gap: 5px; background: rgba(255,255,255,0.05); padding: 5px; border-radius: 8px;">
+                    <button type="button" id="tab-btn-basic" onclick="switchReportTab('basic')" style="padding: 8px 16px; font-size: 14px; border-radius: 6px;">Basic Report</button>
+                    <button type="button" id="tab-btn-advanced" onclick="switchReportTab('advanced')" style="padding: 8px 16px; font-size: 14px; border-radius: 6px; background: transparent; color: rgba(255,255,255,0.6);">Advanced Report</button>
                 </div>
             </div>
 
@@ -622,9 +604,7 @@
                             <div id="progress-chart-wrapper" class="chart-container" style="height: 250px;">
                                 <canvas id="progress-trend-chart"></canvas>
                             </div>
-                            <div id="progress-tracker-msg"
-                                style="display:none; text-align:center; opacity:0.7; font-size:14px; padding:30px 10px;">
-                            </div>
+                            <div id="progress-tracker-msg" style="display:none; text-align:center; opacity:0.7; font-size:14px; padding:30px 10px;"></div>
                         </div>
                     </div>
 
@@ -634,11 +614,8 @@
                             <div id="tips-container" class="tips-list"></div>
                         </div>
 
-                        <button type="button" style="margin-top: 20px; width: 100%;" onclick="showPage('upload')">Start
-                            New Analysis</button>
-                        <button type="button" class="secondary"
-                            style="margin-top: 10px; width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.1); border: none; border-radius: 8px; color: white; cursor: pointer; font-weight: 700;"
-                            id="export-btn">Export Session Data</button>
+                        <button type="button" style="margin-top: 20px; width: 100%;" onclick="showPage('upload')">Start New Analysis</button>
+                        <button type="button" class="secondary" style="margin-top: 10px; width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.1); border: none; border-radius: 8px; color: white; cursor: pointer; font-weight: 700;" id="export-btn">Export Session Data</button>
                     </div>
                 </div>
             </div>
@@ -665,30 +642,22 @@
                             <h3 style="margin-bottom: 20px; color:var(--text-accent);">Performance Gauges</h3>
                             <div style="display:flex; flex-direction:column; gap:10px;">
                                 <div style="position:relative; height:160px; width:100%;">
-                                    <h4 style="text-align:center; font-weight:400; font-size:16px; margin-bottom:10px;">
-                                        Accuracy</h4>
+                                    <h4 style="text-align:center; font-weight:400; font-size:16px; margin-bottom:10px;">Accuracy</h4>
                                     <canvas id="gauge-accuracy"></canvas>
-                                    <div id="gauge-accuracy-text"
-                                        style="position:absolute; bottom:15%; left:50%; transform:translateX(-50%); font-size:36px; font-weight:700;">
-                                    </div>
+                                    <div id="gauge-accuracy-text" style="position:absolute; bottom:15%; left:50%; transform:translateX(-50%); font-size:36px; font-weight:700;"></div>
                                 </div>
                                 <div style="position:relative; height:160px; width:100%; margin-top:20px;">
-                                    <h4 style="text-align:center; font-weight:400; font-size:16px; margin-bottom:10px;">
-                                        Consistency</h4>
+                                    <h4 style="text-align:center; font-weight:400; font-size:16px; margin-bottom:10px;">Consistency</h4>
                                     <canvas id="gauge-consistency"></canvas>
-                                    <div id="gauge-consistency-text"
-                                        style="position:absolute; bottom:15%; left:50%; transform:translateX(-50%); font-size:36px; font-weight:700;">
-                                    </div>
+                                    <div id="gauge-consistency-text" style="position:absolute; bottom:15%; left:50%; transform:translateX(-50%); font-size:36px; font-weight:700;"></div>
                                 </div>
                             </div>
                         </div>
 
                         <div class="visual-card">
                             <h3 style="margin-bottom: 10px; color:var(--text-accent);">Ideal Hit Zone</h3>
-                            <p style="font-size:13px; opacity:0.8; margin-bottom:20px;">Aim for the highly glowing
-                                center area for maximum power and accuracy.</p>
-                            <canvas id="ideal-zone-canvas"
-                                style="width:100%; border-radius:12px; background: transparent;"></canvas>
+                            <p style="font-size:13px; opacity:0.8; margin-bottom:20px;">Aim for the highly glowing center area for maximum power and accuracy.</p>
+                            <canvas id="ideal-zone-canvas" style="width:100%; border-radius:12px; background: transparent;"></canvas>
                         </div>
 
                         <div class="visual-card">
@@ -751,7 +720,7 @@
         };
 
         const API_BASE = (window.location.protocol === "file:" || window.location.port === "5500")
-            ? "http://127.0.0.1:10000"
+            ? "http://127.0.0.1:8000"
             : "";
         let videoStream = null;
         let chartInstances = {};
@@ -824,7 +793,7 @@
                     }
                 } catch (err) {
                     console.error("Capture Error:", err);
-                    alert("Connection failed! Please ensure the Backend API is running on port 10000.\nDetails: " + err.message);
+                    alert("Connection failed! Please ensure the Backend API is running and reachable.\nDetails: " + err.message);
                 }
             }, 'image/jpeg', 0.85); // Slightly lower quality for much faster upload
         }
@@ -847,23 +816,6 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ name: name })
                 });
-
-                if (!res.ok) {
-                    let errorDetail = "Server error";
-                    try {
-                        const errorText = await res.text();
-                        try {
-                            const errorJson = JSON.parse(errorText);
-                            errorDetail = errorJson.detail || errorText;
-                        } catch (e) {
-                            errorDetail = errorText || `HTTP ${res.status}`;
-                        }
-                    } catch (e) {
-                         errorDetail = `HTTP ${res.status}`;
-                    }
-                    throw new Error(errorDetail);
-                }
-
                 const data = await res.json();
 
                 currentState.player = data.player;
@@ -1044,7 +996,7 @@
                             }
                         } catch (err) {
                             console.error("Upload Error:", err);
-                            alert("Could not connect to analysis engine. Make sure uvicorn is running on port 10000.\nDetails: " + err.message);
+                            alert("Could not connect to analysis engine. Make sure the backend is running and reachable.\nDetails: " + err.message);
                         }
                     }, 'image/jpeg', 0.85);
                 };
@@ -1199,23 +1151,6 @@
                         stroke_type: document.getElementById('stroke-type').value
                     })
                 });
-
-                if (!res.ok) {
-                    let errorDetail = "Server error";
-                    try {
-                        const errorText = await res.text();
-                        try {
-                            const errorJson = JSON.parse(errorText);
-                            errorDetail = errorJson.detail || errorText;
-                        } catch (e) {
-                            errorDetail = errorText || `HTTP ${res.status}`;
-                        }
-                    } catch (e) {
-                         errorDetail = `HTTP ${res.status}`;
-                    }
-                    throw new Error(errorDetail);
-                }
-
                 const data = await res.json();
 
                 // Save session to DB
@@ -1250,18 +1185,18 @@
         async function renderReport(data) {
             showPage('report');
             const s = data.stats;
-
+            
             // Calculate cross-session consistency for the frontend metric
             if (currentState.player) {
                 try {
                     const sessRes = await fetch(`${API_BASE}/players/${currentState.player.id}/sessions`);
                     const sessData = await sessRes.json();
                     const sessions = sessData.sessions || [];
-
+                    
                     if (sessions.length > 1) {
                         const accuracies = sessions.map(sess => sess.accuracy).filter(a => a != null);
                         if (accuracies.length >= 2) {
-                            const mean = accuracies.reduce((a, b) => a + b, 0) / accuracies.length;
+                            const mean = accuracies.reduce((a,b) => a+b, 0) / accuracies.length;
                             const std = Math.sqrt(accuracies.reduce((sq, n) => sq + Math.pow(n - mean, 2), 0) / accuracies.length);
                             s.consistency = Math.max(0, Math.min(100, 100 * (1 - std / 50)));
                         } else {
@@ -1270,13 +1205,13 @@
                     } else {
                         s.consistency = 0; // Lock to 0 for new user / first session
                     }
-                } catch (e) {
+                } catch(e) {
                     s.consistency = 0; // Default to 0 on error
                 }
             } else {
                 s.consistency = 0; // Lock to 0 for guest users
             }
-
+            
             document.getElementById('stat-accuracy').textContent = `${Math.round(s.accuracy)}%`;
             document.getElementById('stat-sweet').textContent = `${Math.round(s.sweet_pct)}%`;
             document.getElementById('stat-hits').textContent = s.total;
@@ -1554,10 +1489,10 @@
         function switchReportTab(tab) {
             document.getElementById('report-tab-basic').style.display = tab === 'basic' ? 'block' : 'none';
             document.getElementById('report-tab-advanced').style.display = tab === 'advanced' ? 'block' : 'none';
-
+            
             const btnBasic = document.getElementById('tab-btn-basic');
             const btnAdv = document.getElementById('tab-btn-advanced');
-
+            
             if (tab === 'basic') {
                 btnBasic.style.background = 'var(--btn-color)';
                 btnBasic.style.color = 'white';
@@ -1568,7 +1503,7 @@
                 btnAdv.style.color = 'white';
                 btnBasic.style.background = 'transparent';
                 btnBasic.style.color = 'rgba(255,255,255,0.6)';
-
+                
                 // Chart.js requires manual resize if the canvas was initialized while its parent was display:none
                 setTimeout(() => {
                     Object.values(chartInstances).forEach(chart => {

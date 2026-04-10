@@ -277,3 +277,13 @@ def generate_report(data: SweetSpotSelect):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+if __name__ == "__main__":
+    import uvicorn
+    import os
+    
+    # Read the port assigned by Render. Default to 10000 if not found.
+    port = int(os.environ.get("PORT", 10000))
+    
+    # Run the Uvicorn server on all interfaces
+    uvicorn.run("api:app", host="0.0.0.0", port=port)
