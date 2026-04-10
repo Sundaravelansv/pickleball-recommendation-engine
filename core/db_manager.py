@@ -119,3 +119,59 @@ def get_all_players():
     conn.close()
     return players
 
+def get_player(player_id):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('SELECT * FROM players WHERE id = ?', (player_id,))
+    player = c.fetchone()
+    conn.close()
+    return dict(player) if player else None
+
+def update_player(player_id, name=None, email=None):
+    conn = get_connection()
+    c = conn.cursor()
+    if name and email:
+        c.execute('UPDATE players SET name = ?, email = ? WHERE id = ?', (name, email, player_id))
+    elif name:
+        c.execute('UPDATE players SET name = ? WHERE id = ?', (name, player_id))
+    elif email:
+        c.execute('UPDATE players SET email = ? WHERE id = ?', (email, player_id))
+    conn.commit()
+    conn.close()
+    return True
+
+def delete_player(player_id):
+    conn = get_connection()
+    c = conn.cursor()
+    # Delete sessions first due to FK
+    c.execute('DELETE FROM sessions WHERE player_id = ?', (player_id,))
+    c.execute('DELETE FROM players WHERE id = ?', (player_id,))
+    conn.commit()
+    conn.close()
+    return True
+
+def delete_session(session_id):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('DELETE FROM sessions WHERE id = ?', (session_id,))
+    conn.commit()
+    conn.close()
+    return True
+
+def get_player_stats_summary(player_id):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('''
+        SELECT 
+            COUNT(*) as total_sessions,
+            AVG(total_hits) as avg_hits,
+            AVG(sweet_spot_percent) as avg_sweet_spot,
+            AVG(accuracy) as avg_accuracy,
+            MAX(accuracy) as best_accuracy
+        FROM sessions 
+        WHERE player_id = ?
+    ''', (player_id,))
+    stats = c.fetchone()
+    conn.close()
+    return dict(stats) if stats else None
+

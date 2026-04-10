@@ -349,12 +349,30 @@ def render_report():
             
         
         # Metrics Row
+        # Consistency is only meaningful after >1 session (needs a baseline to compare against)
+        past_sessions_for_check = get_player_sessions(st.session_state.player_id) if st.session_state.player_id else []
+        is_first_session = len(past_sessions_for_check) <= 1
+
+        # Cross-session consistency: measures how stable the player's accuracy is across sessions.
+        # Lower std deviation across sessions = more consistent player = higher score.
+        cross_session_consistency = None
+        if not is_first_session and len(past_sessions_for_check) >= 2:
+            accuracies = [s['accuracy'] for s in past_sessions_for_check if s.get('accuracy') is not None]
+            if len(accuracies) >= 2:
+                std_acc = np.std(accuracies)
+                # std of 0 -> score 100 (perfectly consistent), std of 50 -> score 0
+                cross_session_consistency = round(max(0.0, min(100.0, 100.0 * (1 - std_acc / 50.0))), 1)
+
         col1, col2, col3, col4, col5 = st.columns(5)
         col1.metric("Sweet Spot", f"{stats['sweet_pct']:.1f}%", f"{stats.get('sweet_count', 0)} hits", delta_color="off")
         col2.metric("Surrounding", f"{stats['surround_pct']:.1f}%", f"{stats.get('surround_count', 0)} hits", delta_color="off")
         col3.metric("Edge Hits", f"{stats['edge_pct']:.1f}%", f"{stats.get('edge_count', 0)} hits", delta_color="off")
         col4.metric("Accuracy", f"{stats['accuracy']:.1f}/100")
-        col5.metric("Consistency", f"{stats['consistency']:.1f}/100")
+        if is_first_session:
+            col5.metric("Consistency", "--", help="Consistency tracking requires more than one session. Play again to see this score evolve.")
+        else:
+            col5.metric("Consistency", f"{cross_session_consistency}/100",
+                        help=f"Based on accuracy stability across {len(past_sessions_for_check)} sessions.")
         
         st.markdown("---")
         st.subheader("Progress Tracker")
@@ -398,13 +416,19 @@ def render_report():
         with col2:
             st.subheader("Performance Radial")
             # Radar chart
-            categories = ['Sweet Spot', 'Accuracy', 'Consistency', 'Surrounding', 'Edge Reverse']
-            # Reverse edge so higher is better for radar
-            edge_rev = 100 - stats['edge_pct']
+            # Exclude Consistency axis for first-session users (no baseline yet)
+            if is_first_session:
+                categories = ['Sweet Spot', 'Accuracy', 'Surrounding', 'Edge Reverse']
+                edge_rev = 100 - stats['edge_pct']
+                radar_values = [stats['sweet_pct'], stats['accuracy'], stats['surround_pct'], edge_rev]
+            else:
+                categories = ['Sweet Spot', 'Accuracy', 'Consistency', 'Surrounding', 'Edge Reverse']
+                edge_rev = 100 - stats['edge_pct']
+                radar_values = [stats['sweet_pct'], stats['accuracy'], cross_session_consistency, stats['surround_pct'], edge_rev]
             
             fig = go.Figure()
             fig.add_trace(go.Scatterpolar(
-                  r=[stats['sweet_pct'], stats['accuracy'], stats['consistency'], stats['surround_pct'], edge_rev],
+                  r=radar_values,
                   theta=categories,
                   fill='toself',
                   name='Current Session'
@@ -439,22 +463,25 @@ def render_report():
             fig_g1.update_layout(height=400, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
             st.plotly_chart(fig_g1, use_container_width=True)
             
-            fig_g2 = go.Figure(go.Indicator(
-                mode = "gauge+number",
-                value = stats['consistency'],
-                title = {'text': "Consistency", 'font': {'color': 'white', 'size': 24}},
-                gauge = {'axis': {'range': [None, 100], 'tickwidth': 1, 'tickcolor': "white"},
-                         'bar': {'color': "#3498db"},
-                         'bgcolor': "white",
-                         'borderwidth': 2,
-                         'bordercolor': "gray",
-                         'steps' : [
-                             {'range': [0, 50], 'color': "rgba(231, 76, 60, 0.3)"},
-                             {'range': [50, 80], 'color': "rgba(243, 156, 18, 0.3)"},
-                             {'range': [80, 100], 'color': "rgba(52, 152, 219, 0.3)"}]}
-            ))
-            fig_g2.update_layout(height=400, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
-            st.plotly_chart(fig_g2, use_container_width=True)
+            if is_first_session:
+                st.info("📊 **Consistency Gauge** — Not available for your first session. Complete another analysis to unlock this metric.", icon="ℹ️")
+            else:
+                fig_g2 = go.Figure(go.Indicator(
+                    mode = "gauge+number",
+                    value = cross_session_consistency,
+                    title = {'text': f"Consistency ({len(past_sessions_for_check)} sessions)", 'font': {'color': 'white', 'size': 20}},
+                    gauge = {'axis': {'range': [None, 100], 'tickwidth': 1, 'tickcolor': "white"},
+                             'bar': {'color': "#3498db"},
+                             'bgcolor': "white",
+                             'borderwidth': 2,
+                             'bordercolor': "gray",
+                             'steps' : [
+                                 {'range': [0, 50], 'color': "rgba(231, 76, 60, 0.3)"},
+                                 {'range': [50, 80], 'color': "rgba(243, 156, 18, 0.3)"},
+                                 {'range': [80, 100], 'color': "rgba(52, 152, 219, 0.3)"}]}
+                ))
+                fig_g2.update_layout(height=400, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
+                st.plotly_chart(fig_g2, use_container_width=True)
             
             st.subheader("Ideal Hit Zone")
             st.markdown("Aim for the highly glowing center area for maximum power and accuracy.")
