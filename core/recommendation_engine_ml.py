@@ -2,14 +2,23 @@ import joblib
 import os
 import numpy as np
 
-# Load ML Model
-MODEL_PATH = os.path.join(os.path.dirname(__file__), 'recommendation_model.pkl')
-try:
-    rf_model = joblib.load(MODEL_PATH)
-    ML_AVAILABLE = True
-except Exception as e:
-    rf_model = None
-    ML_AVAILABLE = False
+# Lazy-loaded model (loaded on first call, not at import time)
+_rf_model = None
+_ML_AVAILABLE = None
+_MODEL_PATH = os.path.join(os.path.dirname(__file__), 'recommendation_model.pkl')
+
+def _get_model():
+    """Load the RandomForest model on first use."""
+    global _rf_model, _ML_AVAILABLE
+    if _ML_AVAILABLE is not None:
+        return _rf_model, _ML_AVAILABLE
+    try:
+        _rf_model = joblib.load(_MODEL_PATH)
+        _ML_AVAILABLE = True
+    except Exception as e:
+        _rf_model = None
+        _ML_AVAILABLE = False
+    return _rf_model, _ML_AVAILABLE
 
 # Mapping from train labels to actual copy text (aligned with Flowchart terminologies)
 RECOMMENDATION_DETAILS = {
@@ -45,6 +54,9 @@ def build_recommendations(stats, bat_weight=8.0):
     Hybrid recommendation generator. Uses ML if available, else rule-based.
     Stats dict: sweet_pct, surround_pct, edge_pct, accuracy, consistency
     """
+    # Load model lazily on first call
+    rf_model, ML_AVAILABLE = _get_model()
+
     # 1. Base ML model recommendation
     rec_results = []
     

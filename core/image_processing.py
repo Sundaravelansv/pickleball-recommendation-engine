@@ -2,16 +2,29 @@ import cv2
 import math
 import numpy as np
 from scipy.stats import gaussian_kde
-from rembg import remove
 import joblib
 import os
 
-# Load Hit Validation ML Model for the pipeline
-MODEL_PATH = os.path.join(os.path.dirname(__file__), 'hit_validation_model.pkl')
-try:
-    hit_validation_model = joblib.load(MODEL_PATH)
-except Exception as e:
-    hit_validation_model = None
+# Lazy-loaded globals (populated on first use to avoid slow startup)
+_rembg_remove = None
+_hit_validation_model = None
+_models_loaded = False
+
+def _load_models():
+    """Load heavy models on first use, not at import time."""
+    global _rembg_remove, _hit_validation_model, _models_loaded
+    if _models_loaded:
+        return
+    # Import rembg lazily — it loads onnxruntime which is slow
+    from rembg import remove as _remove
+    _rembg_remove = _remove
+    # Load hit validation model
+    MODEL_PATH = os.path.join(os.path.dirname(__file__), 'hit_validation_model.pkl')
+    try:
+        _hit_validation_model = joblib.load(MODEL_PATH)
+    except Exception as e:
+        _hit_validation_model = None
+    _models_loaded = True
 
 def preprocess_image(image_bytes):
     """
@@ -20,6 +33,9 @@ def preprocess_image(image_bytes):
     2. Maps the detected mask back to the analysis resolution.
     3. Handles rotation and cropping 5x-10x faster.
     """
+    # Load heavy dependencies on first call (lazy init)
+    _load_models()
+
     nparr_raw = np.frombuffer(image_bytes, np.uint8)
     original_full = cv2.imdecode(nparr_raw, cv2.IMREAD_COLOR)
     
@@ -31,7 +47,7 @@ def preprocess_image(image_bytes):
 
     # ⚡ STEP 2: Instant Background Removal on the proxy
     # Since the image is small, rembg finishes in < 1 second instead of 10-15s
-    proxy_bg_removed = remove(proxy_img)
+    proxy_bg_removed = _rembg_remove(proxy_img)
     
     # Extract mask from proxy
     if proxy_bg_removed.shape[2] == 4:
@@ -155,9 +171,9 @@ def find_impacts(gray_img, mask_img, min_area=10):
                 intensity_diff = 255 - gray_img[cY, cX] if cY < gray_img.shape[0] and cX < gray_img.shape[1] else 0
                 
                 is_valid = True
-                if hit_validation_model is not None:
+                if _hit_validation_model is not None:
                     features = np.array([[area, circularity, intensity_diff]])
-                    pred = hit_validation_model.predict(features)[0]
+                    pred = _hit_validation_model.predict(features)[0]
                     is_valid = bool(pred == 1)
                 
                 if ellipse_mask[cY, cX] == 255 and is_valid:
