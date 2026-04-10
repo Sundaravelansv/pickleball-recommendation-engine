@@ -4,10 +4,12 @@ from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List, Optional, Tuple, Dict, Any
+from contextlib import asynccontextmanager
 import numpy as np
 import base64
 import json
 import cv2
+import os
 
 # Local imports
 from core.db_manager import (
@@ -18,10 +20,23 @@ from core.db_manager import (
 from core.image_processing import preprocess_image, find_impacts, calculate_zones, generate_heatmap
 from core.recommendation_engine_ml import build_recommendations
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Handle application startup and shutdown events."""
+    # Startup: initialize the database
+    try:
+        init_db()
+        print("Database initialized successfully.")
+    except Exception as e:
+        print(f"Failed to initialize database: {e}")
+    yield  # Application runs here
+    # Shutdown logic (if any) goes here
+
 app = FastAPI(
     title="Paddle Impact Pro API",
     description="API for Paddle Impact Pro Analyzer",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # CORS middleware
@@ -33,18 +48,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount UI static files if directory exists
-import os
+# Mount UI static files at module level (must be before app starts)
 if os.path.exists("ui"):
     app.mount("/ui", StaticFiles(directory="ui"), name="ui")
-
-# Initialize Database on startup
-@app.on_event("startup")
-def startup_event():
-    try:
-        init_db()
-    except Exception as e:
-        print(f"Failed to initialize database: {e}")
 
 # --- Pydantic Models ---
 

@@ -16,8 +16,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy the rest of the application
 COPY . .
 
-# Expose port (Render automatically maps the PORT environment variable)
-EXPOSE 8000
-
-# Command to run the FastAPI application on Render using the generated port
-CMD ["python", "api.py"]
+# Render assigns the port dynamically via the $PORT env variable.
+# Shell form CMD lets the shell expand $PORT at runtime.
+CMD uvicorn api:app --host 0.0.0.0 --port ${PORT:-10000}
