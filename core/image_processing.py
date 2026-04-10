@@ -2,7 +2,7 @@ import cv2
 import math
 import numpy as np
 from scipy.stats import gaussian_kde
-from rembg import remove
+
 import joblib
 import os
 
@@ -16,30 +16,29 @@ except Exception as e:
 def preprocess_image(image_bytes):
     """
     ULTRA-FAST PREPROCESSING:
-    1. Downscales image to 640px for INSTANT background removal (rembg).
+    1. Downscales image to 640px for fast background removal (cv2 threshold).
     2. Maps the detected mask back to the analysis resolution.
     3. Handles rotation and cropping 5x-10x faster.
     """
     nparr_raw = np.frombuffer(image_bytes, np.uint8)
     original_full = cv2.imdecode(nparr_raw, cv2.IMREAD_COLOR)
     
-    # ⚡ STEP 1: Create a tiny proxy for rembg (Speed boost: 500%+)
+    # ⚡ STEP 1: Create a tiny proxy for fast processing (Speed boost: 500%+)
     max_proxy = 640
     h_orig, w_orig = original_full.shape[:2]
     scale_proxy = max_proxy / max(h_orig, w_orig)
     proxy_img = cv2.resize(original_full, (int(w_orig * scale_proxy), int(h_orig * scale_proxy)), interpolation=cv2.INTER_AREA)
 
-    # ⚡ STEP 2: Instant Background Removal on the proxy
-    # Since the image is small, rembg finishes in < 1 second instead of 10-15s
-    proxy_bg_removed = remove(proxy_img)
+    # ⚡ STEP 2: Instant Background Removal using cv2 threshold
+    # Converts to grayscale, thresholds near-white pixels (>250) as background
+    gray_proxy = cv2.cvtColor(proxy_img, cv2.COLOR_BGR2GRAY)
+    _, proxy_mask = cv2.threshold(gray_proxy, 250, 255, cv2.THRESH_BINARY_INV)
     
-    # Extract mask from proxy
-    if proxy_bg_removed.shape[2] == 4:
-        proxy_mask = proxy_bg_removed[:, :, 3]
-    else:
-        proxy_mask = cv2.cvtColor(proxy_bg_removed, cv2.COLOR_BGR2GRAY)
-        _, proxy_mask = cv2.threshold(proxy_mask, 1, 255, cv2.THRESH_BINARY)
-    
+    # Clean up small noise with morphological operations
+    kernel_clean = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    proxy_mask = cv2.morphologyEx(proxy_mask, cv2.MORPH_CLOSE, kernel_clean)
+    proxy_mask = cv2.morphologyEx(proxy_mask, cv2.MORPH_OPEN, kernel_clean)
+
     # Scale mask back up to full size (or a reasonable analysis size)
     mask_full = cv2.resize(proxy_mask, (w_orig, h_orig), interpolation=cv2.INTER_NEAREST)
     
