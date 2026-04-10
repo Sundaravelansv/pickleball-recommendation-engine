@@ -19,5 +19,5 @@ COPY . .
 # Expose port (Render automatically maps the PORT environment variable)
 EXPOSE 8000
 
-# Command to run the FastAPI application
-CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
+# Command to run the FastAPI application on the port provided by Render
+CMD sh -c "uvicorn api:app --host 0.0.0.0 --port ${PORT:-10000}"
