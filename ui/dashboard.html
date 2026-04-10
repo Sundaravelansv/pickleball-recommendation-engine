@@ -793,7 +793,7 @@
                     }
                 } catch (err) {
                     console.error("Capture Error:", err);
-                    alert("Connection failed! Please ensure the Backend API is running and reachable.\nDetails: " + err.message);
+                    alert("Connection failed! Please ensure the Backend API is running on port 8000.\nDetails: " + err.message);
                 }
             }, 'image/jpeg', 0.85); // Slightly lower quality for much faster upload
         }
@@ -996,7 +996,7 @@
                             }
                         } catch (err) {
                             console.error("Upload Error:", err);
-                            alert("Could not connect to analysis engine. Make sure the backend is running and reachable.\nDetails: " + err.message);
+                            alert("Could not connect to analysis engine. Make sure uvicorn is running on port 8000.\nDetails: " + err.message);
                         }
                     }, 'image/jpeg', 0.85);
                 };
