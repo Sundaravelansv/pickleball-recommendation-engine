@@ -31,7 +31,13 @@ def preprocess_image(image_bytes):
 
     # ⚡ STEP 2: Instant Background Removal on the proxy
     # Since the image is small, rembg finishes in < 1 second instead of 10-15s
-    proxy_bg_removed = remove(proxy_img)
+    # Using 'u2netp' (portrait model) to prevent OOM errors on Render's free tier
+    try:
+        from rembg import new_session
+        my_session = new_session('u2netp')
+        proxy_bg_removed = remove(proxy_img, session=my_session)
+    except Exception:
+        proxy_bg_removed = remove(proxy_img)
     
     # Extract mask from proxy
     if proxy_bg_removed.shape[2] == 4:
