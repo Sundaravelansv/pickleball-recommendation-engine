@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import os
+from core.image_processing import _u2netp_mask
 
 def get_face_mask(image_path):
     with open(image_path, "rb") as f:
@@ -9,14 +10,8 @@ def get_face_mask(image_path):
     nparr_orig = np.frombuffer(img_bytes, np.uint8)
     original_img = cv2.imdecode(nparr_orig, cv2.IMREAD_COLOR)
     
-    # cv2-based background removal: threshold near-white pixels as background
-    gray = cv2.cvtColor(original_img, cv2.COLOR_BGR2GRAY)
-    _, mask = cv2.threshold(gray, 250, 255, cv2.THRESH_BINARY_INV)
-    
-    # Clean up noise with morphological operations
-    kernel_clean = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel_clean)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel_clean)
+    # Direct u2netp ONNX inference — no rembg dependency
+    mask = _u2netp_mask(original_img)
     
     img_color = cv2.bitwise_and(original_img, original_img, mask=mask)
 

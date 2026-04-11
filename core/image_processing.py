@@ -2,9 +2,47 @@ import cv2
 import math
 import numpy as np
 from scipy.stats import gaussian_kde
-
+import onnxruntime as ort
+import urllib.request
 import joblib
 import os
+
+# ---------------------------------------------------------------------------
+# u2netp — direct ONNX inference (no rembg dependency)
+# ---------------------------------------------------------------------------
+_U2NETP_URL   = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
+_U2NETP_PATH  = os.path.join(os.path.expanduser("~"), ".u2net", "u2netp.onnx")
+
+def _ensure_model():
+    """Download u2netp.onnx once if not already on disk."""
+    if not os.path.exists(_U2NETP_PATH):
+        os.makedirs(os.path.dirname(_U2NETP_PATH), exist_ok=True)
+        print(f"[u2netp] Downloading model to {_U2NETP_PATH} …")
+        urllib.request.urlretrieve(_U2NETP_URL, _U2NETP_PATH)
+        print("[u2netp] Download complete.")
+
+_ensure_model()
+_u2netp_sess  = ort.InferenceSession(_U2NETP_PATH, providers=["CPUExecutionProvider"])
+_U2NETP_INPUT = _u2netp_sess.get_inputs()[0].name
+_U2NETP_MEAN  = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+_U2NETP_STD   = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+def _u2netp_mask(bgr_img: np.ndarray) -> np.ndarray:
+    """Return a binary uint8 mask (255=foreground) using u2netp."""
+    h, w = bgr_img.shape[:2]
+    # Preprocess: BGR→RGB, resize 320×320, normalize
+    rgb = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2RGB)
+    inp = cv2.resize(rgb, (320, 320), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255.0
+    inp = ((inp - _U2NETP_MEAN) / _U2NETP_STD).transpose(2, 0, 1)[np.newaxis]  # 1×3×320×320
+    # Inference
+    pred = _u2netp_sess.run(None, {_U2NETP_INPUT: inp})[0][0, 0]  # 320×320
+    # Normalize → uint8 → resize to original
+    pred = (pred - pred.min()) / (pred.max() - pred.min() + 1e-8)
+    mask_small = (pred * 255).astype(np.uint8)
+    mask_full  = cv2.resize(mask_small, (w, h), interpolation=cv2.INTER_LINEAR)
+    _, binary  = cv2.threshold(mask_full, 127, 255, cv2.THRESH_BINARY)
+    return binary
+# ---------------------------------------------------------------------------
 
 # Load Hit Validation ML Model for the pipeline
 MODEL_PATH = os.path.join(os.path.dirname(__file__), 'hit_validation_model.pkl')
@@ -15,32 +53,16 @@ except Exception as e:
 
 def preprocess_image(image_bytes):
     """
-    ULTRA-FAST PREPROCESSING:
-    1. Downscales image to 640px for fast background removal (cv2 threshold).
-    2. Maps the detected mask back to the analysis resolution.
-    3. Handles rotation and cropping 5x-10x faster.
+    PREPROCESSING PIPELINE:
+    1. Uses rembg to cleanly remove the background and extract the paddle mask.
+    2. Handles rotation and cropping based on the detected paddle orientation.
     """
     nparr_raw = np.frombuffer(image_bytes, np.uint8)
     original_full = cv2.imdecode(nparr_raw, cv2.IMREAD_COLOR)
-    
-    # ⚡ STEP 1: Create a tiny proxy for fast processing (Speed boost: 500%+)
-    max_proxy = 640
     h_orig, w_orig = original_full.shape[:2]
-    scale_proxy = max_proxy / max(h_orig, w_orig)
-    proxy_img = cv2.resize(original_full, (int(w_orig * scale_proxy), int(h_orig * scale_proxy)), interpolation=cv2.INTER_AREA)
 
-    # ⚡ STEP 2: Instant Background Removal using cv2 threshold
-    # Converts to grayscale, thresholds near-white pixels (>250) as background
-    gray_proxy = cv2.cvtColor(proxy_img, cv2.COLOR_BGR2GRAY)
-    _, proxy_mask = cv2.threshold(gray_proxy, 250, 255, cv2.THRESH_BINARY_INV)
-    
-    # Clean up small noise with morphological operations
-    kernel_clean = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    proxy_mask = cv2.morphologyEx(proxy_mask, cv2.MORPH_CLOSE, kernel_clean)
-    proxy_mask = cv2.morphologyEx(proxy_mask, cv2.MORPH_OPEN, kernel_clean)
-
-    # Scale mask back up to full size (or a reasonable analysis size)
-    mask_full = cv2.resize(proxy_mask, (w_orig, h_orig), interpolation=cv2.INTER_NEAREST)
+    # ⚡ STEP 1: Background Removal via direct u2netp ONNX inference
+    mask_full = _u2netp_mask(original_full)
     
     # --- HANDLE DETECTION AND ROTATION (FULL SIZE) ---
     img_color = original_full.copy()
