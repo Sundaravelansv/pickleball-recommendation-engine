@@ -99,6 +99,8 @@ def save_session(player_id, session_data):
         session_data.get('recommendation_action', '')
     ))
     conn.commit()
+    conn.close()
+    conn.commit()
     session_id = c.lastrowid
     conn.close()
     return session_id

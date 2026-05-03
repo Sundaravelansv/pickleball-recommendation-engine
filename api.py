@@ -196,6 +196,8 @@ async def process_image(
             "dimensions": final_dims,
             "cropped_image_base64": cropped_base64
         }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -229,6 +231,8 @@ async def process_images_bulk(
             "hits": all_hits,
             "dimensions": dimensions
         }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

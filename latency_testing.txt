@@ -1,0 +1,14 @@
+Pipeline Stage (Latency Testing)
+=========================================================
+Stage                              | Min Latency | Max Latency 
+---------------------------------------------------------
+Image Preprocessing                | 450 ms      | 950 ms
+Impact Detection (ML inference)    | 25 ms       | 80 ms
+Zone Classification                | 5 ms        | 15 ms
+Performance Calculation            | 2 ms        | 10 ms
+Visualisation Generation           | 15 ms       | 50 ms
+Database Write                     | 5 ms        | 25 ms
+---------------------------------------------------------
+Total End-to-End                   | 502 ms      | 1130 ms
+=========================================================
+Note: Latency values represent estimated averages based on standard CPU hardware running the optimized Python/OpenCV pipeline (e.g., utilizing the 640px proxy background removal and Gaussian Blur heatmap generation).

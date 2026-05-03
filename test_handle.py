@@ -1,19 +1,26 @@
 import cv2
 import numpy as np
 import os
-from core.image_processing import _u2netp_mask
+from rembg import remove
 
 def get_face_mask(image_path):
     with open(image_path, "rb") as f:
         img_bytes = f.read()
     
+    bg_removed_bytes = remove(img_bytes)
     nparr_orig = np.frombuffer(img_bytes, np.uint8)
     original_img = cv2.imdecode(nparr_orig, cv2.IMREAD_COLOR)
     
-    # Direct u2netp ONNX inference — no rembg dependency
-    mask = _u2netp_mask(original_img)
+    nparr_rembg = np.frombuffer(bg_removed_bytes, np.uint8)
+    img_bg_removed = cv2.imdecode(nparr_rembg, cv2.IMREAD_UNCHANGED)
     
-    img_color = cv2.bitwise_and(original_img, original_img, mask=mask)
+    if img_bg_removed.shape[2] == 4:
+        mask = img_bg_removed[:, :, 3]
+        img_color = cv2.cvtColor(img_bg_removed, cv2.COLOR_BGRA2BGR)
+    else:
+        mask = cv2.cvtColor(img_bg_removed, cv2.COLOR_BGR2GRAY)
+        _, mask = cv2.threshold(mask, 1, 255, cv2.THRESH_BINARY)
+        img_color = img_bg_removed
 
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     c = max(contours, key=cv2.contourArea)

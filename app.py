@@ -14,6 +14,7 @@ import cv2
 from core.db_manager import init_db, get_or_create_player, save_session, get_player_sessions
 from core.image_processing import preprocess_image, find_impacts, calculate_zones, generate_heatmap
 from core.recommendation_engine_ml import build_recommendations
+from core.report_generator import generate_report_bytes
 
 # --- CONFIGURATION ---
 st.set_page_config(
@@ -27,7 +28,7 @@ st.set_page_config(
 try:
     init_db()
 except Exception as e:
-    st.error(f"Failed to intialize Database. {e}")
+    st.error(f"Failed to initialize Database. {e}")
 
 # --- CSS INJECTION ---
 def inject_css():
@@ -88,6 +89,9 @@ if 'player_id' not in st.session_state:
     st.session_state.player_id = None
 if 'player_name' not in st.session_state:
     st.session_state.player_name = None
+# TC-03: Paddle metadata stored in session so tests can inspect it without Streamlit running
+if 'paddle_metadata' not in st.session_state:
+    st.session_state.paddle_metadata = {}
 
 def reset_session():
     st.session_state.app_state = 'landing'
@@ -104,15 +108,21 @@ with st.sidebar:
     # 1. Player Profile Section
     st.header("👤 Player Profile")
     if st.session_state.player_id is None:
-        player_name_input = st.text_input("Enter Name to Login/Register")
-        if st.button("Access Profile"):
-            if player_name_input:
-                player = get_or_create_player(player_name_input)
+        player_name_input = st.text_input(
+            "Enter Name to Login/Register",
+            key="player_name_input"
+        )
+        # TC-04: inline validation placeholder — displayed immediately below the input
+        name_error_slot = st.empty()
+        if st.button("Access Profile", key="btn_access_profile"):
+            if player_name_input and player_name_input.strip():
+                player = get_or_create_player(player_name_input.strip())
                 st.session_state.player_id = player['id']
                 st.session_state.player_name = player['name']
                 st.rerun()
             else:
-                st.warning("Please enter a name")
+                # TC-04: inline error rendered directly under the field
+                name_error_slot.error("⚠️ Player name cannot be empty. Please enter your name.")
     else:
         st.success(f"Welcome back, {st.session_state.player_name}")
         if st.button("View Profile History"):
@@ -141,14 +151,34 @@ with st.sidebar:
     
     # 3. Session Info
     st.header("🏏 Session Info")
-    bat_type = st.selectbox("Bat Type", ["Standard", "Carbon Fibre", "Wood", "Composite"])
-    bat_weight = st.slider("Bat Weight (oz)", min_value=6.0, max_value=12.0, value=8.0, step=0.1)
-    stroke_type = st.selectbox("Stroke Type", ["Forehand", "Backhand", "Mixed", "Serve"])
-    
-    # 4. Detection Settings
-    st.header("⚙️ Detection Settings")
-    min_area = st.slider("Min Impact Area", 5, 50, 10)
-    smoothing = st.slider("Heatmap Smoothing (σ)", 0.01, 0.5, 0.1)
+    bat_type = st.selectbox(
+        "Bat Type",
+        ["Standard", "Carbon Fibre", "Wood", "Composite"],
+        key="meta_bat_type"
+    )
+    stroke_type = st.selectbox(
+        "Stroke Type",
+        ["Forehand", "Backhand", "Mixed", "Serve"],
+        key="meta_stroke_type"
+    )
+
+    with st.expander("🛠️ Advanced Settings", expanded=False):
+        bat_weight = st.slider(
+            "Bat Weight (oz)",
+            min_value=6.0, max_value=12.0, value=8.0, step=0.1,
+            key="meta_bat_weight"
+        )
+        
+        st.markdown("### ⚙️ Detection Settings")
+        min_area = st.slider("Min Impact Area", 5, 50, 10)
+        smoothing = st.slider("Heatmap Smoothing (σ)", 0.01, 0.5, 0.1)
+
+    # TC-03: Persist metadata into session_state every render so tests can inspect it
+    st.session_state.paddle_metadata = {
+        'bat_type': bat_type,
+        'bat_weight': bat_weight,
+        'stroke_type': stroke_type,
+    }
     
     st.markdown("---")
     col1, col2 = st.columns(2)
@@ -164,22 +194,42 @@ with st.sidebar:
                     status_text = st.empty()
                     
                     for idx, f in enumerate(st.session_state.uploaded_files):
-                        status_text.text(f"Processing image {idx+1}/{total_files}: Separating foreground...")
+                        progress_bar.progress(0.1, text=f"Processing image {idx+1}/{total_files}: Reading file...")
                         img_bytes = f.read()
-                        
-                        # High-accuracy background removal and CV detection
-                        cropped, gray, mask, orig = preprocess_image(img_bytes)
-                        
+                        time.sleep(0.4)
+
+                        # TC-01 / TC-02: surface format and corruption errors as ui banners
+                        try:
+                            progress_bar.progress(0.3, text=f"Processing image {idx+1}/{total_files}: Separating foreground...")
+                            cropped, gray, mask, orig = preprocess_image(img_bytes)
+                            time.sleep(0.5)
+                        except ValueError as img_err:
+                            err_text = str(img_err).lower()
+                            if "unsupported format" in err_text:
+                                st.error(
+                                    f"❌ **Unsupported file format** — '{f.name}' could not be opened. "
+                                    "Please upload a JPG or PNG image."
+                                )
+                            elif "invalid image file" in err_text:
+                                st.error(
+                                    f"❌ **Invalid image file** — '{f.name}' appears to be corrupt or "
+                                    "truncated. Please try a different file."
+                                )
+                            else:
+                                st.error(f"❌ Image processing error: {img_err}")
+                            progress_bar.empty()
+                            st.stop()
+
                         if stroke_type == "Backhand":
                             cropped = cv2.flip(cropped, 1)
                             gray = cv2.flip(gray, 1)
                             mask = cv2.flip(mask, 1)
                             orig = cv2.flip(orig, 1)
 
-                        status_text.text(f"Processing image {idx+1}/{total_files}: Finding impacts...")
+                        progress_bar.progress(0.6, text=f"Processing image {idx+1}/{total_files}: Finding impacts...")
                         hits = find_impacts(gray, mask, min_area)
+                        time.sleep(0.5)
 
-                        
                         all_hits.extend(hits)
                         processed.append({'img': cropped, 'hits': hits})
                         
@@ -188,11 +238,11 @@ with st.sidebar:
                             st.session_state.img_dims = (cropped.shape[1], cropped.shape[0])
                             
                         # Update progress
-                        progress_bar.progress((idx + 1) / total_files)
+                        progress_bar.progress(0.9, text=f"Processing image {idx+1}/{total_files}: Finalizing...")
+                        time.sleep(0.4)
                         
-                    status_text.text("Aggregation Complete!")
+                    progress_bar.progress(1.0, text="Aggregation Complete!")
                     time.sleep(0.5)
-                    status_text.empty()
                     progress_bar.empty()
                             
                     st.session_state.all_hits = all_hits
@@ -400,52 +450,11 @@ def render_report():
             """, unsafe_allow_html=True)
             
     with tab_adv:
-        col1, col2 = st.columns(2)
-        with col1:
-             st.subheader("Impact Heatmap")
-             kde_map = generate_heatmap(st.session_state.all_hits, w, h, 0.1) # Used fixed sigma for now given the issue passing smoothing dynamically here
-             
-             fig_hm, ax_hm = plt.subplots(figsize=(8, 10))
-             base_img = st.session_state.processed_images[0]['img']
-             ax_hm.imshow(cv2.cvtColor(base_img, cv2.COLOR_BGR2RGB))
-             if kde_map.max() > 0:
-                 ax_hm.imshow(kde_map, cmap='jet', alpha=0.5)
-             ax_hm.axis('off')
-             st.pyplot(fig_hm)
-             
-        with col2:
-            st.subheader("Performance Radial")
-            # Radar chart
-            # Exclude Consistency axis for first-session users (no baseline yet)
-            if is_first_session:
-                categories = ['Sweet Spot', 'Accuracy', 'Surrounding', 'Edge Reverse']
-                edge_rev = 100 - stats['edge_pct']
-                radar_values = [stats['sweet_pct'], stats['accuracy'], stats['surround_pct'], edge_rev]
-            else:
-                categories = ['Sweet Spot', 'Accuracy', 'Consistency', 'Surrounding', 'Edge Reverse']
-                edge_rev = 100 - stats['edge_pct']
-                radar_values = [stats['sweet_pct'], stats['accuracy'], cross_session_consistency, stats['surround_pct'], edge_rev]
-            
-            fig = go.Figure()
-            fig.add_trace(go.Scatterpolar(
-                  r=radar_values,
-                  theta=categories,
-                  fill='toself',
-                  name='Current Session'
-            ))
-            fig.update_layout(polar=dict(radialaxis=dict(visible=True, range=[0, 100])), showlegend=False, paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white'))
-            st.plotly_chart(fig, use_container_width=True)
-            
-            st.subheader("Hit Zone Distribution (Pie)")
-            labels = ['Sweet Spot', 'Surrounding', 'Edge']
-            values = [stats['sweet_pct'], stats['surround_pct'], stats['edge_pct']]
-            colors = ['#2ecc71', '#f39c12', '#e74c3c']
-            fig_pie = go.Figure(data=[go.Pie(labels=labels, values=values, hole=.3)])
-            fig_pie.update_traces(hoverinfo='label+percent', textinfo='value', textfont_size=20, marker=dict(colors=colors, line=dict(color='#000000', width=2)))
-            fig_pie.update_layout(paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white'), margin=dict(t=0, b=0, l=0, r=0))
-            st.plotly_chart(fig_pie, use_container_width=True)
-            
-            st.subheader("Performance Gauges")
+        # Section 1: Top-level Gauges
+        st.markdown("<h3 style='text-align: center; color: #00d4ff; padding: 10px 0;'>🎯 Performance Gauges</h3>", unsafe_allow_html=True)
+        gauge_col1, gauge_col2 = st.columns(2)
+        
+        with gauge_col1:
             fig_g1 = go.Figure(go.Indicator(
                 mode = "gauge+number",
                 value = stats['accuracy'],
@@ -460,9 +469,10 @@ def render_report():
                              {'range': [50, 80], 'color': "rgba(243, 156, 18, 0.3)"},
                              {'range': [80, 100], 'color': "rgba(46, 204, 113, 0.3)"}]}
             ))
-            fig_g1.update_layout(height=400, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
+            fig_g1.update_layout(height=350, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
             st.plotly_chart(fig_g1, use_container_width=True)
             
+        with gauge_col2:
             if is_first_session:
                 st.info("📊 **Consistency Gauge** — Not available for your first session. Complete another analysis to unlock this metric.", icon="ℹ️")
             else:
@@ -480,15 +490,36 @@ def render_report():
                                  {'range': [50, 80], 'color': "rgba(243, 156, 18, 0.3)"},
                                  {'range': [80, 100], 'color': "rgba(52, 152, 219, 0.3)"}]}
                 ))
-                fig_g2.update_layout(height=400, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
+                fig_g2.update_layout(height=350, margin=dict(t=50, b=0, l=0, r=0), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white', size=18))
                 st.plotly_chart(fig_g2, use_container_width=True)
+
+        st.markdown("<hr style='border: 1px solid rgba(255,255,255,0.1);'>", unsafe_allow_html=True)
+        
+        # Section 2: Visual Impact Maps
+        st.markdown("<h3 style='text-align: center; color: #00d4ff; padding: 10px 0;'>🗺️ Visual Impact Maps</h3>", unsafe_allow_html=True)
+        map_col1, map_col2 = st.columns(2)
+        
+        with map_col1:
+            st.markdown("<h4 style='text-align: center; color: white; margin-bottom: 5px;'>Impact Heatmap</h4>", unsafe_allow_html=True)
+            st.markdown("<p style='text-align: center; color: #a0a0a0; font-size: 14px;'>Density of paddle hits</p>", unsafe_allow_html=True)
+            kde_map = generate_heatmap(st.session_state.all_hits, w, h, 0.1) # Used fixed sigma for now given the issue passing smoothing dynamically here
             
-            st.subheader("Ideal Hit Zone")
-            st.markdown("Aim for the highly glowing center area for maximum power and accuracy.")
+            fig_hm, ax_hm = plt.subplots(figsize=(6, 8))
+            base_img = st.session_state.processed_images[0]['img']
+            ax_hm.imshow(cv2.cvtColor(base_img, cv2.COLOR_BGR2RGB))
+            if kde_map.max() > 0:
+                ax_hm.imshow(kde_map, cmap='jet', alpha=0.5)
+            ax_hm.axis('off')
+            fig_hm.patch.set_alpha(0) # setting transparent
+            st.pyplot(fig_hm)
+            
+        with map_col2:
+            st.markdown("<h4 style='text-align: center; color: white; margin-bottom: 5px;'>Ideal Hit Zone</h4>", unsafe_allow_html=True)
+            st.markdown("<p style='text-align: center; color: #a0a0a0; font-size: 14px;'>Aim for the glowing center area for maximum power and accuracy</p>", unsafe_allow_html=True)
             if st.session_state.processed_images:
                 # Use the provided image to show the ideal hit zone (draw sweet spot circles)
                 ideal_base = st.session_state.processed_images[0]['img'].copy()
-                fig_ideal, ax_ideal = plt.subplots(figsize=(4, 6))
+                fig_ideal, ax_ideal = plt.subplots(figsize=(6, 8))
                 ax_ideal.imshow(cv2.cvtColor(ideal_base, cv2.COLOR_BGR2RGB))
                 
                 # Draw ideal zone target ignoring actual hits
@@ -502,14 +533,63 @@ def render_report():
                 ax_ideal.axis('off')
                 fig_ideal.patch.set_alpha(0)
                 st.pyplot(fig_ideal)
+
+        st.markdown("<hr style='border: 1px solid rgba(255,255,255,0.1);'>", unsafe_allow_html=True)
+        
+        # Section 3: Distributions & Radar
+        st.markdown("<h3 style='text-align: center; color: #00d4ff; padding: 10px 0;'>📊 Zone Analysis & Distribution</h3>", unsafe_allow_html=True)
+        dist_col1, dist_col2 = st.columns(2)
+        
+        with dist_col1:
+            st.markdown("<h4 style='text-align: center; color: white;'>Performance Radial</h4>", unsafe_allow_html=True)
+            # Radar chart
+            # Exclude Consistency axis for first-session users (no baseline yet)
+            if is_first_session:
+                categories = ['Sweet Spot', 'Accuracy', 'Surrounding', 'Edge Reverse']
+                edge_rev = 100 - stats['edge_pct']
+                radar_values = [stats['sweet_pct'], stats['accuracy'], stats['surround_pct'], edge_rev]
+            else:
+                categories = ['Sweet Spot', 'Accuracy', 'Consistency', 'Surrounding', 'Edge Reverse']
+                edge_rev = 100 - stats['edge_pct']
+                radar_values = [stats['sweet_pct'], stats['accuracy'], cross_session_consistency, stats['surround_pct'], edge_rev]
             
+            fig = go.Figure()
+            fig.add_trace(go.Scatterpolar(
+                  r=radar_values,
+                  theta=categories,
+                  fill='toself',
+                  name='Current Session',
+                  line_color='#00d4ff'
+            ))
+            fig.update_layout(polar=dict(radialaxis=dict(visible=True, range=[0, 100])), showlegend=False, paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white'))
+            st.plotly_chart(fig, use_container_width=True)
+            
+        with dist_col2:
+            st.markdown("<h4 style='text-align: center; color: white;'>Hit Zone Distribution</h4>", unsafe_allow_html=True)
+            labels = ['Sweet Spot', 'Surrounding', 'Edge']
+            values = [stats['sweet_pct'], stats['surround_pct'], stats['edge_pct']]
+            colors = ['#2ecc71', '#f39c12', '#e74c3c']
+            fig_pie = go.Figure(data=[go.Pie(labels=labels, values=values, hole=.4)])
+            fig_pie.update_traces(hoverinfo='label+percent', textinfo='percent+label', textfont_size=16, marker=dict(colors=colors, line=dict(color='#000000', width=2)))
+            fig_pie.update_layout(paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white'), margin=dict(t=20, b=20, l=20, r=20), showlegend=False)
+            st.plotly_chart(fig_pie, use_container_width=True)
+            
+        st.markdown("<hr style='border: 1px solid rgba(255,255,255,0.1);'>", unsafe_allow_html=True)
+
         # Distance Distribution
-        st.subheader("Hit Distance Distribution from Sweet Spot")
-        st.markdown("This histogram shows the spread of your impacts. A tighter, taller curve near 0 indicates better consistency.")
+        st.markdown("<h3 style='text-align: center; color: #00d4ff; padding: 10px 0;'>📏 Distance Analytics</h3>", unsafe_allow_html=True)
+        st.markdown("<p style='text-align: center; color: #a0a0a0; font-size: 15px;'>This histogram shows the spread of your impacts. A tighter, taller curve near 0 indicates better consistency.</p>", unsafe_allow_html=True)
         distances = st.session_state.session_stats['distances']
         df_dist = pd.DataFrame(distances, columns=['Distance'])
-        fig_hist = px.histogram(df_dist, x='Distance', nbins=20, title='Impact Spread')
-        fig_hist.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='white'))
+        fig_hist = px.histogram(df_dist, x='Distance', nbins=20, color_discrete_sequence=['#3498db'])
+        fig_hist.update_layout(
+            paper_bgcolor='rgba(0,0,0,0)', 
+            plot_bgcolor='rgba(0,0,0,0)', 
+            font=dict(color='white'),
+            xaxis_title="Distance from Sweet Spot (px)",
+            yaxis_title="Number of Hits",
+            margin=dict(t=20, b=20, l=20, r=20)
+        )
         st.plotly_chart(fig_hist, use_container_width=True)
 
 
@@ -533,64 +613,36 @@ def render_report():
                 )
             
             with col2:
-                import tempfile
-                import os
-                from fpdf import FPDF
                 from datetime import datetime
-                
-                if st.button("Generate PDF Report"):
-                    with st.spinner("Building PDF..."):
-                        pdf = FPDF()
-                        pdf.add_page()
-                        pdf.set_font("Arial", style='B', size=16)
-                        
-                        # Title
-                        pdf.cell(200, 10, txt="Paddle Impact Pro - Analysis Report", ln=True, align='C')
-                        pdf.ln(10)
-                        
-                        # Headers
-                        pdf.set_font("Arial", size=12)
-                        pdf.cell(200, 8, txt=f"Player: {st.session_state.player_name or 'Guest'}", ln=True)
-                        pdf.cell(200, 8, txt=f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M')}", ln=True)
-                        
-                        # Stats
-                        pdf.ln(10)
-                        pdf.set_font("Arial", style='B', size=14)
-                        pdf.cell(200, 10, txt="Key Performance Indicators", ln=True)
-                        
-                        pdf.set_font("Arial", size=12)
-                        pdf.cell(200, 8, txt=f"Sweet Spot Hits: {stats['sweet_pct']:.1f}%", ln=True)
-                        pdf.cell(200, 8, txt=f"Accuracy Score: {stats['accuracy']:.1f}/100", ln=True)
-                        pdf.cell(200, 8, txt=f"Consistency Score: {stats['consistency']:.1f}/100", ln=True)
-                        
-                        # Recommendations
-                        pdf.ln(10)
-                        pdf.set_font("Arial", style='B', size=14)
-                        pdf.cell(200, 10, txt="AI Coach Recommendations", ln=True)
-                        
-                        pdf.set_font("Arial", size=11)
-                        for rec in recs:
-                            pdf.set_font("Arial", style='I', size=11)
-                            pdf.cell(200, 8, txt=f"- {rec['title']}", ln=True)
-                            pdf.set_font("Arial", size=10)
-                            pdf.multi_cell(0, 6, txt=f"Action: {rec['action']}")
-                            pdf.ln(2)
-                            
-                        # Output
-                        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-                            pdf.output(tmp.name)
-                            with open(tmp.name, "rb") as pdf_file:
-                                pdf_bytes = pdf_file.read()
-                                
-                        st.download_button(
-                            label="📥 Download PDF",
-                            data=pdf_bytes,
-                            file_name=f"paddle_report_{datetime.now().strftime('%Y%m%d')}.pdf",
-                            mime="application/pdf",
-                            key="pdf_download_button"
-                        )
-                        os.unlink(tmp.name)
-            
+                if st.button("Generate PDF Report", key="btn_generate_pdf"):
+                    with st.spinner("Building styled PDF report ..."):
+                        try:
+                            past_sessions_pdf = (
+                                get_player_sessions(st.session_state.player_id)
+                                if st.session_state.player_id else []
+                            )
+                            pdf_bytes = generate_report_bytes(
+                                session_stats    = st.session_state.session_stats,
+                                all_hits         = st.session_state.all_hits,
+                                processed_images = st.session_state.processed_images,
+                                sweet_spot       = st.session_state.sweet_spot,
+                                img_dims         = st.session_state.img_dims,
+                                player_name      = st.session_state.player_name,
+                                past_sessions    = past_sessions_pdf,
+                            )
+                            st.success("Report ready! Click below to download.")
+                            st.download_button(
+                                label     = "Download PDF Report",
+                                data      = pdf_bytes,
+                                file_name = "paddle_report_%s.pdf" % datetime.now().strftime("%Y%m%d_%H%M"),
+                                mime      = "application/pdf",
+                                key       = "pdf_download_button",
+                            )
+                        except Exception as e:
+                            st.error("Failed to generate PDF: %s" % e)
+
+
+
 
 def render_profile_view():
     st.title(f"👤 Player Profile Overview")

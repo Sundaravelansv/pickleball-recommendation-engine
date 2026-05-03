@@ -430,6 +430,7 @@
             <p class="section-title">Player Profile</p>
             <div id="auth-section" class="input-group">
                 <input type="text" id="player-name" placeholder="Enter Name">
+                <div id="name-error" style="color: var(--error); font-size: 13px; display: none; margin-top: -8px;">⚠️ player name is required</div>
                 <button type="button" onclick="handleLogin()">Access Profile</button>
             </div>
             <div id="player-profile" style="display:none" class="player-card">
@@ -442,7 +443,7 @@
                         </svg>
                         View History
                     </button>
-                    <button type="button" class="nav-btn" onclick="showPage('upload')">
+                    <button type="button" class="nav-btn" onclick="startNewAnalysis()">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M12 4v16m8-8H4" />
                         </svg>
@@ -479,10 +480,6 @@
                     <option>Composite</option>
                 </select>
 
-                <label>Bat Weight (oz): <span id="weight-val" style="color:var(--text-accent)">8.0</span></label>
-                <input type="range" id="bat-weight" min="6.0" max="12.0" step="0.1" value="8.0"
-                    oninput="document.getElementById('weight-val').textContent = parseFloat(this.value).toFixed(2)">
-
                 <label>Stroke Type</label>
                 <select id="stroke-type">
                     <option>Forehand</option>
@@ -493,8 +490,16 @@
             </div>
         </div>
 
-        <div>
-            <p class="section-title">⚙️ Detection Settings</p>
+        <details class="advanced-settings" style="margin-top: 15px; margin-bottom: 25px; background: rgba(255,255,255,0.03); border-radius: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.1);">
+            <summary style="cursor: pointer; color: var(--text-accent); font-weight: 600; list-style: none;">🛠️ Advanced Settings</summary>
+            
+            <div class="input-group" style="margin-top: 15px;">
+                <label>Bat Weight (oz): <span id="weight-val" style="color:var(--text-accent)">8.0</span></label>
+                <input type="range" id="bat-weight" min="6.0" max="12.0" step="0.1" value="8.0"
+                    oninput="document.getElementById('weight-val').textContent = parseFloat(this.value).toFixed(2)">
+            </div>
+
+            <p class="section-title" style="margin-top: 20px; margin-bottom: 10px; font-size: 11px;">⚙️ Detection Settings</p>
             <div class="input-group">
                 <label>Min Impact Area: <span id="area-val" style="color:var(--text-accent)">10</span></label>
                 <input type="range" id="min-area" min="5" max="50" value="10"
@@ -504,7 +509,7 @@
                 <input type="range" id="sigma" min="0.01" max="0.5" step="0.01" value="0.10"
                     oninput="document.getElementById('sigma-val').textContent = parseFloat(this.value).toFixed(2)">
             </div>
-        </div>
+        </details>
     </aside>
 
     <main>
@@ -513,6 +518,14 @@
             <h1 style="margin-bottom: 10px;">Snap Your Paddle</h1>
             <p style="opacity:0.6; margin-bottom: 30px;">Point your camera at the paddle face. Ensure good lighting for
                 better detection.</p>
+            <div id="upload-error" style="display:none; background-color: rgba(231, 76, 60, 0.2); border-left: 4px solid var(--error); padding: 15px; border-radius: 8px; margin-bottom: 20px;"></div>
+
+            <div id="upload-progress-container" style="display:none; background: rgba(255,255,255,0.05); padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 20px; border: 1px solid rgba(120, 210, 232, 0.3);">
+                <p id="upload-status-text" style="margin-bottom: 15px; font-weight: 600; color: var(--text-accent); font-size: 16px;">Uploading to AI Engine...</p>
+                <div style="width: 100%; background: rgba(0,0,0,0.5); border-radius: 10px; height: 8px; overflow: hidden;">
+                    <div id="upload-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, var(--btn-color), var(--text-accent)); transition: width 0.2s ease; box-shadow: 0 0 10px var(--text-accent);"></div>
+                </div>
+            </div>
 
             <div class="camera-container">
                 <video id="camera-video" autoplay playsinline muted></video>
@@ -614,7 +627,7 @@
                             <div id="tips-container" class="tips-list"></div>
                         </div>
 
-                        <button type="button" style="margin-top: 20px; width: 100%;" onclick="showPage('upload')">Start New Analysis</button>
+                        <button type="button" style="margin-top: 20px; width: 100%;" onclick="startNewAnalysis()">Start New Analysis</button>
                         <button type="button" class="secondary" style="margin-top: 10px; width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.1); border: none; border-radius: 8px; color: white; cursor: pointer; font-weight: 700;" id="export-btn">Export Session Data</button>
                     </div>
                 </div>
@@ -674,7 +687,7 @@
         <div id="page-history" class="page">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                 <h1>👤 Player Profile Overview</h1>
-                <button class="secondary" onclick="showPage('upload')">⬅️ Back to Analysis</button>
+                <button class="secondary" onclick="startNewAnalysis()">⬅️ Back to Analysis</button>
             </div>
 
             <h3 id="total-sessions" style="margin-bottom: 30px; color: var(--text-accent);">Total Sessions Played: 0
@@ -711,6 +724,80 @@
     </main>
 
     <script>
+        let progressInterval;
+        let progressTimeout;
+
+        function simulateProgress(start, end, duration) {
+            const bar = document.getElementById('upload-progress-bar');
+            let current = start;
+            const step = (end - start) / (duration / 50); 
+            
+            clearInterval(progressInterval);
+            progressInterval = setInterval(() => {
+                if (current < end) {
+                    current += step;
+                    bar.style.width = current + '%';
+                } else {
+                    clearInterval(progressInterval);
+                }
+            }, 50);
+        }
+
+        function startUploadProgress() {
+            document.getElementById('upload-error').style.display = 'none';
+            const container = document.getElementById('upload-progress-container');
+            const text = document.getElementById('upload-status-text');
+            const bar = document.getElementById('upload-progress-bar');
+            
+            document.querySelector('.camera-container').style.opacity = '0.3';
+            document.querySelector('.camera-controls').style.pointerEvents = 'none';
+            document.querySelector('.camera-controls').style.opacity = '0.5';
+
+            container.style.display = 'block';
+            text.innerText = 'Uploading to AI Vision Engine...';
+            bar.style.width = '0%';
+            
+            clearInterval(progressInterval);
+            clearTimeout(progressTimeout);
+            
+            simulateProgress(0, 60, 800);
+            
+            progressTimeout = setTimeout(() => {
+                if(container.style.display === 'block') {
+                    text.innerText = 'AI Engine Processing Impacts...';
+                    simulateProgress(60, 95, 3000);
+                }
+            }, 800);
+        }
+
+        function finishUploadProgress(callback) {
+            const text = document.getElementById('upload-status-text');
+            const bar = document.getElementById('upload-progress-bar');
+            
+            clearInterval(progressInterval);
+            clearTimeout(progressTimeout);
+            
+            bar.style.width = '100%';
+            text.innerText = 'Analysis Complete!';
+            
+            setTimeout(() => {
+                document.getElementById('upload-progress-container').style.display = 'none';
+                document.querySelector('.camera-container').style.opacity = '1';
+                document.querySelector('.camera-controls').style.pointerEvents = 'auto';
+                document.querySelector('.camera-controls').style.opacity = '1';
+                if(callback) callback();
+            }, 500);
+        }
+
+        function cancelUploadProgress() {
+            clearInterval(progressInterval);
+            clearTimeout(progressTimeout);
+            document.getElementById('upload-progress-container').style.display = 'none';
+            document.querySelector('.camera-container').style.opacity = '1';
+            document.querySelector('.camera-controls').style.pointerEvents = 'auto';
+            document.querySelector('.camera-controls').style.opacity = '1';
+        }
+
         let currentState = {
             player: JSON.parse(localStorage.getItem('paddle_player')),
             hits: [],
@@ -748,6 +835,10 @@
         async function capturePhoto() {
             const video = document.getElementById('camera-video');
             const canvas = document.getElementById('capture-canvas');
+            const errBox = document.getElementById('upload-error');
+            if(errBox) errBox.style.display = 'none';
+            
+            startUploadProgress();
 
             // ⚡ PERFORMANCE: Resize image before upload to speed up transfer and processing
             const MAX_DIM = 1024;
@@ -773,6 +864,9 @@
                         method: 'POST',
                         body: formData
                     });
+                    
+                    // Artificial delay to ensure progress bar animations are visible
+                    await new Promise(r => setTimeout(r, 1200));
 
                     if (!res.ok) {
                         const error = await res.json();
@@ -787,13 +881,28 @@
                         currentState.baseImage = data.cropped_image_base64;
                         // Stop camera when moving to next step
                         if (videoStream) videoStream.getTracks().forEach(track => track.stop());
-                        showSweetSpotSelector();
+                        finishUploadProgress(() => showSweetSpotSelector());
                     } else {
+                        cancelUploadProgress();
                         alert("Analysis failed: " + (data.message || "Unknown error"));
                     }
                 } catch (err) {
+                    cancelUploadProgress();
                     console.error("Capture Error:", err);
-                    alert("Connection failed! Please ensure the Backend API is running on port 8000.\nDetails: " + err.message);
+                    const errBox = document.getElementById('upload-error');
+                    if (errBox) {
+                        errBox.style.display = 'block';
+                        const errMsg = err.message.toLowerCase();
+                        if (errMsg.includes("unsupported format")) {
+                            errBox.innerHTML = "❌ <strong>unsupported format</strong> — The file could not be opened. Please upload a JPG or PNG image.";
+                        } else if (errMsg.includes("invalid image file")) {
+                            errBox.innerHTML = "❌ <strong>invalid image file</strong> — The file appears to be corrupt or truncated. Please try a different file.";
+                        } else {
+                            errBox.innerHTML = "❌ Connection failed! Details: " + err.message;
+                        }
+                    } else {
+                        alert("Error: " + err.message);
+                    }
                 }
             }, 'image/jpeg', 0.85); // Slightly lower quality for much faster upload
         }
@@ -807,8 +916,14 @@
 
         async function handleLogin() {
             const nameInput = document.getElementById('player-name');
-            const name = nameInput.value;
-            if (!name) return alert("Please enter your name to access pro features.");
+            const name = nameInput.value.trim();
+            const errorDiv = document.getElementById('name-error');
+            if (!name) {
+                errorDiv.style.display = 'block';
+                return;
+            } else {
+                errorDiv.style.display = 'none';
+            }
 
             try {
                 const res = await fetch(`${API_BASE}/players`, {
@@ -950,6 +1065,10 @@
         async function handleUpload(e) {
             const file = e.target.files[0];
             if (!file) return;
+            const errBox = document.getElementById('upload-error');
+            if(errBox) errBox.style.display = 'none';
+            
+            startUploadProgress();
 
             // ⚡ PERFORMANCE: Client-side resize before upload
             const reader = new FileReader();
@@ -979,6 +1098,9 @@
                                 method: 'POST',
                                 body: formData
                             });
+                            
+                            // Artificial delay to ensure progress bar animations are visible
+                            await new Promise(r => setTimeout(r, 1200));
 
                             if (!res.ok) {
                                 const error = await res.json();
@@ -990,13 +1112,28 @@
                                 currentState.hits = data.hits;
                                 currentState.dims = data.dimensions;
                                 currentState.baseImage = data.cropped_image_base64;
-                                showSweetSpotSelector();
+                                finishUploadProgress(() => showSweetSpotSelector());
                             } else {
+                                cancelUploadProgress();
                                 alert("Upload analysis failed: " + (data.message || "Unknown error"));
                             }
                         } catch (err) {
+                            cancelUploadProgress();
                             console.error("Upload Error:", err);
-                            alert("Could not connect to analysis engine. Make sure uvicorn is running on port 8000.\nDetails: " + err.message);
+                            const errBox = document.getElementById('upload-error');
+                            if (errBox) {
+                                errBox.style.display = 'block';
+                                const errMsg = err.message.toLowerCase();
+                                if (errMsg.includes("unsupported format")) {
+                                    errBox.innerHTML = "❌ <strong>unsupported format</strong> — The file could not be opened. Please upload a JPG or PNG image.";
+                                } else if (errMsg.includes("invalid image file")) {
+                                    errBox.innerHTML = "❌ <strong>invalid image file</strong> — The file appears to be corrupt or truncated. Please try a different file.";
+                                } else {
+                                    errBox.innerHTML = "❌ Could not connect to analysis engine. Details: " + err.message;
+                                }
+                            } else {
+                                alert("Error: " + err.message);
+                            }
                         }
                     }, 'image/jpeg', 0.85);
                 };
@@ -1513,6 +1650,42 @@
                     });
                 }, 10);
             }
+        }
+
+        function startNewAnalysis() {
+            // 1. Clear the file input so the same file can be selected again
+            const fileInput = document.getElementById('file-input');
+            if (fileInput) fileInput.value = '';
+            
+            // 2. Clear state variables so no old artifacts remain
+            currentState.hits = [];
+            currentState.dims = { w: 0, h: 0 };
+            currentState.sweetSpot = null;
+            currentState.baseImage = null;
+            
+            // 3. Clear canvases
+            const pCanvas = document.getElementById('paddle-canvas');
+            if (pCanvas) {
+                const ctx = pCanvas.getContext('2d');
+                ctx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+            }
+            
+            // 4. Return to upload page
+            showPage('upload');
+        }
+
+        function resetAll() {
+            startNewAnalysis();
+            
+            // Reset input fields to defaults
+            document.getElementById('bat-weight').value = '8.0';
+            document.getElementById('weight-val').textContent = '8.0';
+            document.getElementById('min-area').value = '10';
+            document.getElementById('area-val').textContent = '10';
+            document.getElementById('sigma').value = '0.10';
+            document.getElementById('sigma-val').textContent = '0.10';
+            document.getElementById('bat-type').selectedIndex = 0;
+            document.getElementById('stroke-type').selectedIndex = 0;
         }
     </script>
 </body>

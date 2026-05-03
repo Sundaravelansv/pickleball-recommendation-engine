@@ -1,85 +1,134 @@
 # Paddle Impact Pro Analyzer 🏓
 
 ## 📖 Overview
-Paddle Impact Pro Analyzer is an AI-powered analytics application designed to help paddle-sport players (like Pickleball/Table tennis) precisely understand and improve their game. It utilizes advanced Computer Vision (CV) to extract ball impact locations from paddle images, maps them against user-defined sweet spots, and provides tailored, machine-learning-driven recommendations for technique improvement.
+Paddle Impact Pro Analyzer is an AI-powered analytics application built to help paddle-sport players (Pickleball, Table Tennis, and similar sports) understand and improve their technique from a single paddle image. It combines computer vision, machine learning, interactive visualisation, and persistence via SQLite to translate ball impact marks into actionable coaching insights.
 
-The overall goal of the platform is to translate a single photo of a used paddle into actionable insights—grading the player's accuracy, evaluating consistency, and tracking historical performance.
+The primary objective is to turn paddle impact data into clear performance feedback: accuracy, consistency, hitting zones, and personalized recommendations.
 
 ---
 
-## ✨ Key Features
-- **Automated CV Detection**: Extracts the paddle contours and automatically identifies ball impact marks/scuffs with high precision.
-- **Interactive Sweet Spot Selector**: Players can drag and set the exact sweet spot center coordinate on their paddle image.
-- **Custom ML Recommendations**: Employs an under-the-hood Random Forest model (trained on hybrid synthetic and real usage data) to diagnose player form and generate action plans based on hitting patterns.
-- **Impact Flow & Visualization**: Rich data visualisations including Impact Heatmaps, Radial Performance Charts, Gauges, and Hit Distance Distributions using Plotly & Matplotlib.
-- **Double-Tier Reporting**: Provides an at-a-glance grade (A-D) summary followed by an in-depth data analytics breakdown.
-- **Player Profiles & Tracking**: Utilizes a SQLite database to save user sessions securely and display progress trendlines over time.
-- **PDF Export functionality**: Allows end-users to export their parsed session stats into neatly formatted PDF reports or raw CSV metrics.
+## 🚀 What This Project Does (Start to Finish)
+
+1. **Initialize the application**
+   - `app.py` launches a Streamlit web app.
+   - It initializes the SQLite database using `core/db_manager.py` and prepares the UI state.
+
+2. **Collect user profile information**
+   - The player enters their name and optional email.
+   - The system checks for an existing player record or creates a new one.
+
+3. **Upload and preprocess paddle images**
+   - Images are loaded and preprocessed in `core/image_processing.py`.
+   - Background removal, paddle segmentation, and contour detection are applied.
+
+4. **Detect impact marks**
+   - Detected scuff/impact regions are filtered using thresholding and contour analysis.
+   - The hit validation model helps distinguish actual hits from noise.
+
+5. **Set the sweet spot**
+   - The user calibrates the sweet spot location interactively.
+   - Impact distances are computed relative to this reference point.
+
+6. **Compute session metrics**
+   - Metrics such as `sweet_spot_percent`, `surrounding_percent`, `edge_percent`, `accuracy`, and `consistency` are calculated.
+   - A recommendation engine uses these metrics to produce a coaching action.
+
+7. **Generate visual reports**
+   - The app renders radar charts, pie charts, gauges, and heatmaps.
+   - Users see both a high-level performance snapshot and a deeper analytics drill-down.
+
+8. **Store session history**
+   - Results are persisted in a local SQLite database.
+   - Historical sessions can be retrieved for progress tracking.
+
+9. **Export if needed**
+   - The application supports exporting session data into PDFs or CSVs for user sharing and review.
 
 ---
 
 ## 🏗️ Architecture & Core Components
 
-The repository relies on a robust architecture split between an intuitive frontend and a deep core logic library.
+### `app.py`
+The main controller and UI layer. It handles:
+- Streamlit page layout and sidebar controls.
+- File upload and player session workflows.
+- Calling core modules for CV, analytics, and recommendation generation.
+- Persisting session results to the database.
+- Rendering Plotly charts and Matplotlib visualisations.
 
-### 1. `app.py` (Frontend & App Controller)
-Powered by Streamlit, this serves as the Graphical User Interface (GUI) and the integration hub. It is responsible for:
-- State Management (handling UI transitions across Landing > Configuration > Reporting).
-- Running interactive widgets (like the Sweet spot sliders & Bat weight setups).
-- Integrating custom CSS (Glassmorphism & dark-mode styling) for a premium look and feel.
-- Calling core processing modules in a linear, progress-tracked pipeline.
+### `train_ml_model.py`
+Used to train and serialize the machine learning models.
+- Builds a Random Forest classifier for recommendations.
+- Creates a hit validation model to filter impact candidates.
+- Saves models for use in inference during app runtime.
 
-### 2. `train_ml_model.py` (Model Training & Orchestration)
-The script used to build, evaluate, and serialize the ML decision engines. It utilizes the **Random Forest** algorithm (`RandomForestClassifier` from Scikit-Learn) for its robust handling of non-linear data and tabular metrics.
-- **Recommendation Engine**: Generates a Random Forest classifier that correlates impact metrics (`sweet_pct`, `edge_pct`, `consistency`, etc.) against defined coaching labels ("Focus on Centre Contact", "Improve Stroke Consistency"). It tackles class imbalance by dynamically blending real extracted traits with perfectly balanced, synthesized datasets.
-- **Hit Validation Model**: Uses a secondary Random Forest classifier to validate whether a detected mark physically qualifies as a "hit" or standard noise, based on contour area, circularity, and intensity differentials.
+### `core/image_processing.py`
+Responsible for all computer vision operations.
+- Paddle detection and masking.
+- Contour extraction and impact localization.
+- Distance measurements relative to the user-defined sweet spot.
+- Zone classification into Sweet Spot, Surrounding, and Edge.
 
-### 3. `core/image_processing.py`
-The Computer Vision backend powered by OpenCV.
-- Handles automated background separation and paddle masking.
-- Implements algorithms to locate scuffs through contour analysis and adaptive threshing.
-- Calculates bounding properties such as distances from the sweet spot, sorting them into discrete zones (Sweet Spot, Surround, Edge).
-- Generates 2D Kernel Density Estimation (KDE) maps visually returning heatmaps.
+### `core/recommendation_engine_ml.py`
+The inference module for coaching guidance.
+- Loads pre-trained model artifacts.
+- Combines session metrics into recommendation categories and actions.
 
-### 4. `core/recommendation_engine_ml.py`
-The inference module that bridges the finalized statistics generated by the CV module with the pre-trained `recommendation_model.pkl` to dynamically infer a player's customized action tips during a live session.
-
-### 5. `core/db_manager.py`
-The database backend routing to a localized SQLite (`paddle_impact.db`).
-- Creates schemas targeting `players` and their historical `sessions`.
-- Inserts parsed statistics after a sweet spot scan is approved.
-- Queries metrics to populate the player "Profile View" charting tool.
-
----
-
-## 🔀 Stroke Type Transformations & Reference Alignment
-
-Based on the selected stroke, the application automatically handles orientation tuning for the computer vision analytics:
-- **Forehand**: Image is kept unchanged.
-- **Backhand**: Image is horizontally flipped to match forehand orientation.
-- **Serve**: Image is treated as neutral (no flipping).
-- **Mixed**: No transformation applied; flagged via UI warnings for reduced accuracy.
-
-### Reference Alignment
-The system processing assumes all input paddle images are aligned such that:
-- **Paddle handle** is consistently positioned at the bottom.
-- **Left-right orientation** is standardized.
-- **Sweet spot coordinates** remain consistent based on the unified alignment.
+### `core/db_manager.py`
+Encapsulates SQLite database access.
+- Creates the database schema.
+- Inserts and updates player/session records.
+- Reads back historical session data and summary stats.
 
 ---
 
-## 🚀 The End-To-End Process
+## 🗄️ Database Design
 
-1. **System Initialization**: Running `app.py` establishes the Streamlit session state and triggers `init_db()` to create/link the database.
-2. **User Login / Setup**: The user inputs their name to pull up their historical profile in the sidebar.
-3. **Data Ingestion**: The user uploads images of their bat/paddle. They also provide contextual session info (Bat weight, material).
-4. **Vision Engine Processing**: The app runs the image byte stream through `preprocess_image` to isolate the paddle face, then invokes `find_impacts` (cross-referenced by the Hit Validation Model) to capture actual ball marks.
-5. **Sweet Spot Calibration**: Users visualize the impacts and adjust slider coordinates to set where their specific paddle's sweet spot rests.
-6. **Analytics Engine Evaluation**: 
-   - Distances relative to the sweet spot are mathematically mapped.
-   - The ML Recommendation model accepts the aggregated stats (accuracy, edge consistency) and outputs coaching advice.
-7. **Report Generation**: The frontend visualizes the returned objects into a deeply integrated dashboard (incorporating radar maps, pie charts, and gauges).
-8. **Logging & Export**: Results are committed to the local DB for the user's historical trendline tracking. They can optionally export a PDF.
+The application uses a local SQLite database file named `paddle_impact.db`.
+
+### `players` table
+Stores player identity information.
+- `id` INTEGER PRIMARY KEY AUTOINCREMENT
+- `name` TEXT UNIQUE NOT NULL
+- `email` TEXT
+
+### `sessions` table
+Stores evaluation session details for each player.
+- `id` INTEGER PRIMARY KEY AUTOINCREMENT
+- `player_id` INTEGER
+- `timestamp` DATETIME DEFAULT CURRENT_TIMESTAMP
+- `bat_type` TEXT
+- `bat_weight` REAL
+- `stroke_type` TEXT
+- `total_hits` INTEGER
+- `sweet_spot_percent` REAL
+- `surrounding_percent` REAL
+- `edge_percent` REAL
+- `accuracy` REAL
+- `consistency` REAL
+- `recommendation_category` TEXT
+- `recommendation_action` TEXT
+- `FOREIGN KEY(player_id) REFERENCES players(id)`
+
+### Database workflows
+- `init_db()` creates both tables if they do not already exist.
+- `get_or_create_player(name, email="")` looks up an existing player or inserts a new record.
+- `save_session(player_id, session_data)` writes session metrics to `sessions`.
+- `get_player_sessions(player_id)` retrieves historical sessions ordered by newest first.
+- `get_player_stats_summary(player_id)` returns summary aggregates such as total sessions, average hits, average sweet spot percentage, average accuracy, and best accuracy.
+
+---
+
+## 🔎 Data Flow and Reporting
+
+The core data flow is:
+- Image → CV detection → impact mark extraction → zone classification → session metric calculation → recommendation inference → visualization → persistence.
+
+### Visual outputs include:
+- Radar charts for performance breakdown.
+- Pie charts for hit zone distribution.
+- Gauges for accuracy and other metrics.
+- Heatmaps showing impact density.
 
 ---
 
@@ -90,7 +139,7 @@ The system processing assumes all input paddle images are aligned such that:
 - **Machine Learning**: Scikit-Learn (`RandomForestClassifier`), Numpy, Pandas
 - **Visualisation**: Plotly, Matplotlib
 - **Database**: SQLite3
-- **Exporting**: FPDF (for PDF generation)
+- **Exporting**: FPDF
 - **Serialization**: Joblib
 
 ---
@@ -102,13 +151,19 @@ The system processing assumes all input paddle images are aligned such that:
 pip install -r requirements.txt
 ```
 
-2. **(Optional) Re-Train the Machine Learning pipelines**:
-If replacing or augmenting the dataset images, re-run model orchestration to generate fresh `.pkl` files:
+2. **(Optional) Re-Train the machine learning pipeline**:
 ```bash
 python train_ml_model.py
 ```
 
-3. **Start the Web Application**:
+3. **Run the application**:
 ```bash
 streamlit run app.py
 ```
+
+---
+
+## 📌 Notes
+- The current database file is created in the application root as `paddle_impact.db`.
+- The schema is lightweight and optimized for storing player profiles and replaying session analytics.
+- Additional columns or tables can be added later if tracking more advanced paddle diagnostics or multiple hit coordinates per session is required.

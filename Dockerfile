@@ -1,5 +1,10 @@
 FROM python:3.11-slim
 
+# Install system dependencies including Fortran compiler
+RUN apt-get update && apt-get install -y \
+    gfortran \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
 WORKDIR /app

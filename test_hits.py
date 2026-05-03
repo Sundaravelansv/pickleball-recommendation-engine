@@ -4,7 +4,11 @@ import numpy as np
 from core.image_processing import preprocess_image, find_impacts
 
 def test():
-    for f in os.listdir('datasets')[:1]:
+    if not os.path.exists('datasets'):
+        print("Error: 'datasets' folder not found")
+        return
+    
+    for f in os.listdir('datasets'):
         input_path = os.path.join('datasets', f)
         with open(input_path, "rb") as file:
             img_bytes = file.read()
@@ -16,6 +20,8 @@ def test():
         for (x, y) in hits:
             cv2.circle(cropped_color, (x, y), 8, (255, 255, 0), -1)
             
-        cv2.imwrite(f"test_hits_{f}", cropped_color)
+        output_filename = f"test_hits_{os.path.splitext(f)[0]}.png"
+        cv2.imwrite(output_filename, cropped_color)
+        print(f"Saved output to {output_filename}")
 
 test()
