@@ -239,7 +239,7 @@ def calculate_zones(hits, img_width, img_height, sweet_spot_center=None):
     
     for (x, y) in hits:
         dist = np.sqrt((x - sweet_spot_center[0])**2 + (y - sweet_spot_center[1])**2)
-        distances.append(dist)
+        distances.append(float(dist))
         if dist <= t_sweet:
             zones['sweet'] += 1; zone_colors.append('green')
         elif dist <= t_surround:

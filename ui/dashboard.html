@@ -1288,8 +1288,11 @@
                         stroke_type: document.getElementById('stroke-type').value
                     })
                 });
+                if (!res.ok) {
+                    const errText = await res.text();
+                    throw new Error(`API returned ${res.status}: ${errText}`);
+                }
                 const data = await res.json();
-
                 // Save session to DB
                 if (currentState.player) {
                     await fetch(`${API_BASE}/sessions`, {
@@ -1687,6 +1690,60 @@
             document.getElementById('bat-type').selectedIndex = 0;
             document.getElementById('stroke-type').selectedIndex = 0;
         }
+
+        // Setup PDF export functionality
+        document.getElementById('export-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('export-btn');
+            const originalText = btn.innerText;
+            btn.innerText = "Generating PDF...";
+            btn.style.opacity = '0.7';
+            btn.style.pointerEvents = 'none';
+            
+            try {
+                const payload = {
+                    hits: currentState.hits,
+                    img_width: currentState.dims.width,
+                    img_height: currentState.dims.height,
+                    sweet_spot: currentState.sweetSpot,
+                    bat_weight: parseFloat(document.getElementById('bat-weight').value),
+                    bat_type: document.getElementById('bat-type').value,
+                    stroke_type: document.getElementById('stroke-type').value,
+                    player_id: currentState.player ? currentState.player.id : null,
+                    player_name: currentState.player ? currentState.player.name : null,
+                    base_image_b64: currentState.baseImage
+                };
+                
+                const res = await fetch(`${API_BASE}/analyze/report/pdf`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!res.ok) {
+                    const errText = await res.text();
+                    throw new Error(`API returned ${res.status}: ${errText}`);
+                }
+                
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                const dateStr = new Date().toISOString().slice(0,10);
+                a.download = `Paddle_Impact_Report_${dateStr}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                a.remove();
+                
+            } catch (e) {
+                console.error("PDF generation failed:", e);
+                alert("Failed to generate PDF report: " + e.message);
+            } finally {
+                btn.innerText = originalText;
+                btn.style.opacity = '1';
+                btn.style.pointerEvents = 'auto';
+            }
+        });
     </script>
 </body>
 

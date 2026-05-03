@@ -17,6 +17,7 @@ from core.db_manager import (
 )
 from core.image_processing import preprocess_image, find_impacts, calculate_zones, generate_heatmap
 from core.recommendation_engine_ml import build_recommendations
+from core.report_generator import generate_report_bytes
 
 app = FastAPI(
     title="Paddle Impact Pro API",
@@ -84,6 +85,18 @@ class HeatmapRequest(BaseModel):
     width: int
     height: int
     sigma: float = 0.1
+
+class PDFReportRequest(BaseModel):
+    hits: List[List[int]]
+    img_width: int
+    img_height: int
+    sweet_spot: List[int]
+    bat_weight: float = 8.0
+    stroke_type: str = "Forehand"
+    bat_type: str = "Standard"
+    player_id: Optional[int] = None
+    player_name: Optional[str] = None
+    base_image_b64: Optional[str] = None
 
 # --- Endpoints ---
 
@@ -279,5 +292,54 @@ def generate_report(data: SweetSpotSelect):
             "zone_colors": zone_colors,
             "recommendations": recs
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/analyze/report/pdf")
+def generate_pdf_endpoint(data: PDFReportRequest):
+    try:
+        hits_tuples = [tuple(h) for h in data.hits]
+        sweet_spot_tuple = tuple(data.sweet_spot)
+        
+        stats, distances, zone_colors = calculate_zones(
+            hits_tuples, data.img_width, data.img_height, sweet_spot_tuple
+        )
+        recs = build_recommendations(stats, data.bat_weight)
+        
+        session_stats = {
+            "stats": stats,
+            "recs": recs,
+            "distances": distances,
+            "zone_colors": zone_colors,
+            "bat_type": data.bat_type,
+            "bat_weight": data.bat_weight,
+            "stroke_type": data.stroke_type,
+        }
+        
+        base_img = None
+        if data.base_image_b64:
+            img_data = base64.b64decode(data.base_image_b64)
+            np_arr = np.frombuffer(img_data, np.uint8)
+            base_img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+            
+        processed_images = [{"img": base_img}] if base_img is not None else []
+        
+        past_sessions = []
+        if data.player_id:
+            past_sessions = get_player_sessions(data.player_id)
+            
+        pdf_bytes = generate_report_bytes(
+            session_stats=session_stats,
+            all_hits=hits_tuples,
+            processed_images=processed_images,
+            sweet_spot=sweet_spot_tuple,
+            img_dims=(data.img_width, data.img_height),
+            player_name=data.player_name or "Guest",
+            past_sessions=past_sessions
+        )
+        
+        return Response(content=pdf_bytes, media_type="application/pdf", headers={
+            "Content-Disposition": 'attachment; filename="paddle_impact_report.pdf"'
+        })
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
